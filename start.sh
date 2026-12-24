@@ -5,6 +5,7 @@ cd "$(dirname "$0")"
 set -a; source ./config.env; set +a
 mkdir -p run logs
 model="models/$MODEL_FILE"
+[ -e "$model" ] || [ ! -L "$model" ] || { echo "$model is on a disk that is not connected" >&2; exit 1; }
 [ -f "$model" ] || { echo "missing $model - run ./install.sh" >&2; exit 1; }
 if [ -f run/server.pid ] && ps -o command= -p "$(cat run/server.pid)" | grep -q llama-server; then
   if ps -o command= -p "$(cat run/server.pid)" | grep -qF -- "$model "; then
@@ -40,7 +41,7 @@ case "$PRIORITY" in background) prio=(taskpolicy -b);; *) prio=(nice -n 19);; es
 # --cache-ram 0: the default is an 8 GB host-memory prompt cache.
 nohup "${prio[@]}" llama-server -m "$model" --alias local --host 127.0.0.1 --port "$PORT" \
   -c "$CTX" -np 1 -n 2048 -t "$THREADS" -ngl 99 -fa on -ctk "$KV_TYPE" -ctv "$KV_TYPE" \
-  --cache-ram 0 --ctx-checkpoints 2 -fit off -lm none --cors-origins localhost --jinja --reasoning off --no-ui --offline ${vision[@]+"${vision[@]}"} \
+  --cache-ram 0 --ctx-checkpoints "$CTX_CHECKPOINTS" -fit off -lm none --cors-origins localhost --jinja --reasoning off --no-ui --offline ${vision[@]+"${vision[@]}"} \
   > logs/server.log 2>&1 &
 echo $! > run/server.pid
 nohup python3 watchdog.py > /dev/null 2>&1 &

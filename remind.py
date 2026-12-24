@@ -271,13 +271,17 @@ def check(now=None, send=notify, start=launch):
 ROUTE_JOB = re.compile(r"(?i)route: *(.+?) *> *(.+?),? +(?:arrive|arriving|by) +(?:by +)?(.+)")
 
 
-def route_job(task, lookup=None, wait=20):
+def route_job(task, lookup=None, wait=20, now=None):
     """'route: A > B, arrive 8:15' needs no model: ask the timetable directly. None if the task is something else."""
     import web
     m = ROUTE_JOB.fullmatch(task.strip())
     for left in (2, 1, 0) if m else ():
         try:
-            return (lookup or web.route)(m[1], m[2], m[3])
+            found, now = (lookup or web.route)(m[1], m[2], m[3]), now or datetime.now()
+            leave = re.findall(r"(?m)^- leave (\d\d:\d\d)", found)
+            if leave and max(leave) <= f"{now:%H:%M}" and parse_when(m[3], now).date() == now.date():  # e.g. a holiday timetable
+                return f"⚠ Too late to arrive by {m[3]}: the last trip left at {max(leave)}. The next ones:\n" + (lookup or web.route)(m[1], m[2], "now", False)
+            return found
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as e:  # Wi-Fi is often not back yet right after waking
             if not left:
                 return f"The timetable could not be read: {str(e)[:200]}"

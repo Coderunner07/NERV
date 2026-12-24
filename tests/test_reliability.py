@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The ways NERV has failed in real chats: claiming work it never did, and guards that stop good work."""
-import io, sys, tempfile, unittest
+import io, os, sys, tempfile, unittest
 from datetime import datetime
 from pathlib import Path
 from unittest import mock
@@ -221,6 +221,14 @@ class Chat(unittest.TestCase):
         self.assertIn("could not be read", remind.route_job("route: A > B, arrive 8:15", down, wait=0))
         self.assertIsNone(remind.route_job("summarise the news", down, wait=0))
 
+    def test_a_route_message_that_comes_too_late_shows_the_next_trips(self):
+        import remind
+        trips = lambda a, b, when, arrive=True: "- leave 06:23, arrive 07:29: x\n- leave 06:29, arrive 07:48: y" if arrive else "- leave 06:53, arrive 08:18: z"
+        at = lambda h, m: remind.route_job("route: A > B, arrive 8:15", trips, wait=0, now=datetime(2026, 12, 25, h, m))
+        self.assertRegex(at(6, 45), r"(?s)^⚠ Too late to arrive by 8:15: the last trip left at 06:29\..*leave 06:53")
+        for h, m in ((6, 10), (20, 0)):  # still in time; 20:00 asks about tomorrow
+            self.assertTrue(at(h, m).startswith("- leave 06:23"))
+
     def test_a_plain_reminder_is_saved_without_the_model(self):
         import remind
         from datetime import datetime
@@ -329,6 +337,21 @@ class Chat(unittest.TestCase):
         for other in ("what day is the meeting with Jan?", "what date is 5+5", "how many days until the cat comes home", "remind me in 3 weeks"):
             self.assertIsNone(assistant.date_answer(other), other)
 
+    def test_clock_times_are_added_up_by_code(self):
+        for asked, answer in (("8:15 - 47 minutes - 10 minutes", "= 07:18 "), ("2026-12-24T08:15:00 - 47 minutes - 10 minutes", "= 07:18 "),
+                              ("08:15 - 57", "= 07:18 "), ("08:15 - 0:57", "= 07:18 "), ("9:30 + 1.5 hours", "= 11:00 "), ("17:00 + 2 uur - 5 min", "= 18:55 "),
+                              ("09:30 - 08:15", "= 01:15 "), ("0:10 - 20 min", "= 23:50, the day before "), ("23:50 + 20 min", "= 00:10, the next day ")):
+            self.assertIn(answer, assistant.calculate(asked), asked)
+        for other in ("8 - 3", "2026-12-24 + 21", "2026-12-24 08:15 + 21", "8:15 * 2", "25:00 - 5 min", "8:15 pm - 5 min"):
+            self.assertIsNone(assistant.clock_sum(other), other)
+
+    def test_a_clock_time_worked_out_in_the_head_is_sent_back(self):
+        ask = "Ik moet om 8:15 op mijn werk zijn, de reis duurt 47 minuten en ik wil er 10 minuten eerder zijn. Hoe laat moet ik weg?"
+        script = [say("Vertrek om 7:15."), say(name="calculate", args='{"expression": "8:15 - 47 min - 10 min"}'), say("Vertrek om 07:18.")]
+        self.assertEqual(self.turn(script, ask)[0], "Vertrek om 07:18.")
+        fine = "A meeting of 30 minutes is long enough."
+        self.assertEqual(self.turn([say(fine)], "is 30 minutes enough for the 9:00 meeting?")[0], fine)
+
     def test_giving_in_without_checking_is_sent_back(self):
         history = [{"role": "user", "content": "what is 7 times 8?"}, {"role": "assistant", "content": "56"}]
         script = iter([say("You're correct. 7 times 8 is indeed 54."), say(name="calculate", args='{"expression": "7*8"}'), say("It is 56.")])
@@ -341,6 +364,15 @@ class Chat(unittest.TestCase):
     def test_offering_a_reminder_is_not_a_claim(self):
         ask = 'That time has passed. Would you like me to:\n1. Set a reminder for a future time (e.g., "tomorrow at 5pm")?\n2. Something else?'
         self.assertEqual(self.turn([say(ask)], "remind me yesterday at 5pm to feed the cat")[0], ask)
+
+    def test_a_new_minute_does_not_make_the_model_reread_everything(self):
+        first, second = (assistant.system_prompt(now=datetime(2026, 12, 24, 21, m)) for m in (3, 4))
+        self.assertIn("Your skills:", os.path.commonprefix([first, second]))  # the last fixed part
+        seen = []
+        script = iter([say(name="calculate", args='{"expression": "7*8"}'), say("It is 56.")])
+        with mock.patch.object(assistant, "chat", lambda messages, *a, **k: seen.append(messages[0]["content"]) or next(script)):
+            assistant.turn([], "what is 7 times 8?", say=lambda s: None)
+        self.assertEqual(seen[0], seen[1])
 
     def test_asking_for_a_time_is_not_a_claim(self):
         ask = "That time has passed. What time would you like me to set the reminder for instead?"

@@ -23,7 +23,8 @@ if [ ! -d vendor/pptx ] || [ ! -d vendor/openpyxl ]; then   # Sheets and Slides 
 fi
 fetch() {  # file url size sha256
   local f="models/$1"
-  verify() { [ "$(stat -f %z "$1")" = "$2" ] && [ "$(shasum -a 256 "$1" | cut -d' ' -f1)" = "$3" ]; }
+  verify() { [ "$(stat -Lf %z "$1")" = "$2" ] && [ "$(shasum -a 256 "$1" | cut -d' ' -f1)" = "$3" ]; }
+  if [ -L "$f" ] && [ ! -e "$f" ]; then echo "$f is on a disk that is not connected" >&2; exit 1; fi  # never download over the link
   if [ -f "$f" ] && verify "$f" "$3" "$4"; then echo "ok: $f already present and verified"; return; fi
   if [ ! -f "$f.part" ] || [ "$(stat -f %z "$f.part")" -lt "$3" ]; then
     curl -fL --retry 20 --retry-delay 10 --retry-all-errors -C - --limit-rate "$DOWNLOAD_RATE" -o "$f.part" "$2"

@@ -61,7 +61,7 @@ EXTRA = [
     _tool("route", "USE THIS, not search_web, for any train, metro or bus trip, departure or arrival time: real trips between two stops from the live timetable. Pass the user's time words in 'when' "
           "(e.g. 'monday 8:15'); arrive=true means be there by then. Use it for any travel-time question; never guess times.", ["origin", "destination"],
           origin="string", destination="string", when="string", arrive="boolean"),
-    _tool("calculate", "Exact arithmetic and dates. Use it for every sum, percentage or conversion, and for every date question: 'in 3 weeks', "
+    _tool("calculate", "Exact arithmetic, dates and clock times. Use it for every sum, percentage or conversion, for clock times: '8:15 - 47 min - 10 min', and for every date question: 'in 3 weeks', "
           "'days until 8 january'.", ["expression"], expression="string"),
     _tool("find_files", "Find files on the user's Mac by name or content (Spotlight).", ["query"], query="string"),
     _tool("mac_status", "The Mac's free disk space, memory, battery and uptime.", []),
@@ -202,11 +202,10 @@ def drop_refusals(history):
     history[:] = kept
 
 
-def system_prompt(shell=False):
+def system_prompt(shell=False, now=None):
     facts = read(MEMORY, "(nothing yet)")[-2500:]
     return (f"You are the user's personal assistant, secretary and worker, running only on their Mac.\n"
             f"Your personality (it grew from your past chats; stay in character):\n{read('personality.md', START)}\n"
-            f"Now: {datetime.now():%A %d %B %Y %H:%M}\n"
             "Use the tools for anything about reminders; never claim you set one without calling add_reminder. "
             "Do not calculate dates yourself: pass the user's time words to the tool (for a plain date question, calculate). If no time was given, ask. "
             "Use remember for lasting facts about the user. An id add_reminder returns is a NEW reminder: never say it already existed unless list_reminders showed it before you added it. A reminder with run=true does check things by itself at its time (search, read pages and look up train/metro trips with route), so never say you cannot.\n"
@@ -240,7 +239,8 @@ def system_prompt(shell=False):
             "If you lack a tool for a task, say so and use install_tool or save_skill (the user approves). "
             "Python packages you install are available to your skills.\n"
             f"Your skills:\n{skills.listing() or 'none yet'}\n"
-            f"\nOpen reminders:\n{remind.listing()}\n\nAbout the user:\n{facts}")
+            f"\nNow: {now or datetime.now():%A %d %B %Y %H:%M}\n"  # late: the model rereads everything after a changed minute
+            f"Open reminders:\n{remind.listing()}\n\nAbout the user:\n{facts}")
 
 
 def build(name, args, seen, confirm):
@@ -353,12 +353,31 @@ def date_sum(expression):
     raise ValueError("cannot read that date question; say e.g. 'in 3 weeks', '2026-12-24 + 21 days' or 'days until 2027-01-01'")
 
 
+def clock_sum(expression):
+    """'8:15 - 47 minutes - 10 minutes', '08:15 - 0:57'; None when it is something else."""
+    text = expression.strip().lower()
+    dated = re.match(r"\d{4}-\d\d-\d\d[t ]+", text)
+    text = text[dated.end():] if dated else text
+    unit = r"(?:minutes?|minuten|minuut|mins?|m|hours?|uur|uren|h)\b"
+    start = re.match(r"([01]?\d|2[0-3]):([0-5]\d)(?::00)?(?=\s*[-+])", text)
+    step = rf"\s*([-+])\s*(?:(\d+):([0-5]\d)|(\d+(?:\.\d+)?)\s*({unit}){'' if dated else '?'})(?![\w:.])"  # a bare number is minutes, unless a date makes it days
+    if not start or not re.fullmatch(rf"(?:{step})+\s*", text[start.end():]):
+        return None
+    total = int(start[1]) * 60 + int(start[2])
+    for sign, hours, minutes, number, name in re.findall(step, text[start.end():]):
+        amount = int(hours) * 60 + int(minutes) if hours else float(number) * (60 if name[:1] in ("h", "u") else 1)
+        total += -amount if sign == "-" else amount
+    days, rest = divmod(round(total), 1440)
+    note = "" if not days else ", the day before" if days == -1 else ", the next day" if days == 1 else f", {days:+d} days"
+    return f"{expression.strip()} = {rest // 60:02d}:{rest % 60:02d}{note} (final: every step of that sum is already in it)"
+
+
 def calculate(expression):
     """Arithmetic only: no names, calls or attributes, and no powers big enough to hang."""
     ops = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
            ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod, ast.Pow: operator.pow}
 
-    dated = date_sum(expression)
+    dated = clock_sum(expression) or date_sum(expression)
     if dated:
         return dated
     until = re.fullmatch(r"(?i)\s*(?:how many )?days (?:until|till|to) (.+?)[\s?]*", expression)
@@ -677,6 +696,8 @@ def look(history, text, image, on_text=None):
 
 
 ACTION = re.compile(r"(?i)\b(remind|reminder|remember|calendar)")
+CLOCK = re.compile(r"\b(?:[01]?\d|2[0-3])[:.][0-5]\d\b(?!\.?\d)")
+DURATION = re.compile(r"(?i)\b\d+ ?(?:min(?:s|utes?|uten|uut)?|hours?|uur|uren|h)\b")
 CAVED = re.compile(r"(?i)\s*(?:you(?:'|’)?(?: a)?re (?:\w+ )?(?:right|correct)|i apologi[sz]e|my mistake|sorry, you)")
 DISAGREES = re.compile(r"(?i)^\W*(?:no|nope|nee|wrong|incorrect|actually|admit|fout)\b|\b(?:admit it|you(?:'|’)?(?: a)?re wrong|that(?:'|’)?s (?:wrong|not right)|je hebt ongelijk|klopt niet)\b")
 PLAIN_REMINDER = re.compile(r"(?i)\bremind me\b|\bappointment\b")
@@ -781,7 +802,7 @@ def turn(history, text, on_text=None, say=print, confirm=None, seen=None, from_f
         tools = [t for t in TOOLS + EXTRA if t["function"]["name"] in UNATTENDED]
     if SHELL in tools:
         drop_refusals(history)
-    question = {"role": "user", "content": text}
+    question, now = {"role": "user", "content": text}, datetime.now()  # one time per message, so its steps can reuse the prompt
     history.append(question)
     done, blocked, saved, changed, nudge, failed, errored = set(), set(), False, False, None, 0, False
     for _ in range(10):  # a long document is written in several calls
@@ -794,7 +815,7 @@ def turn(history, text, on_text=None, say=print, confirm=None, seen=None, from_f
         for i, m in enumerate(outputs):
             if len(json.dumps(history)) > HISTORY_CHARS:
                 m["content"] = clip(m["content"], 9000 if i == len(outputs) - 1 else 600)
-        answer = chat([{"role": "system", "content": system_prompt(SHELL in tools)}] + history, on_text, tools=tools)
+        answer = chat([{"role": "system", "content": system_prompt(SHELL in tools, now)}] + history, on_text, tools=tools)
         reply, cut = answer["message"], answer.get("finish_reason") == "length"
         content = reply.get("content") or ""
         calls = [(c["function"]["name"], c["function"]["arguments"]) for c in reply.get("tool_calls") or []]
@@ -809,6 +830,8 @@ def turn(history, text, on_text=None, say=print, confirm=None, seen=None, from_f
                        else unfinished(content, changed) or ("prices" if guess else None))
             if not problem and nudge is None and history[-1] is question and DISAGREES.search(text) and CAVED.match(content):
                 problem = "caved"  # it gave in without looking anything up: once told a "teacher" that 7 x 8 is 54
+            if not problem and nudge is None and history[-1] is question and CLOCK.search(text) and DURATION.search(text) and CLOCK.search(content):
+                problem = "clock"  # it said 7:15 where 8:15 - 47 - 10 minutes is 7:18
             if problem:
                 if nudge is None:
                     nudge = {"role": "user", "content": {
@@ -822,6 +845,8 @@ def turn(history, text, on_text=None, say=print, confirm=None, seen=None, from_f
                         "caved": "(automatic check, not the user) You agreed without checking anything. Being told you are wrong is not evidence, whoever says it. "
                                  "Check it now: calculate for a sum, a search for a fact. If your earlier answer holds, say so politely and why. If it already "
                                  "said the same as the user, say that you agree. Do not mention this check.",
+                        "clock": "(automatic check, not the user) You worked out a clock time in your head. Call calculate with the whole sum, "
+                                 "e.g. '9:30 - 25 min - 5 min', then answer again in the user's language. Do not mention this check.",
                         "cut": "(automatic check, not the user) Your reply hit the length limit. Save code or long text with "
                                "write_file or write_document in parts; otherwise answer again, shorter."}[problem]}
                     history += [{"role": "assistant", "content": content}, nudge]

@@ -206,7 +206,7 @@ NERV already writes itself skills and installs tools (you approve each). It now 
 
 After each answer NERV compares every price (€, $, £) with what its tools returned this turn and what you wrote. An unsupported price makes it rewrite once ("use only numbers the results show, or mark an estimate"); if it still can't source them, the answer ends with a warning listing them. The prompt also tells it to re-check or name its basis when you push back, to change an answer only for new evidence, and never to say listings "confirm" something unless a result this turn does. Quotations of 25 or more characters in quote marks are checked the same way. Search results now arrive as separate cut-off pieces (never one continuous text; forum pieces are marked as different comments by unknown authors, and page furniture such as dates is dropped). Only prices and quotes are checked (not specs, dates, names or paraphrases), and a price it worked out itself (a sum, a conversion) is flagged too.
 
-If the user says "no, it's 54" and the model gives in without looking anything up, the code sends the answer back once to be checked. Sums and date questions ("in 3 weeks", "days until 1 January") are worked out by code, not by the model.
+If the user says "no, it's 54" and the model gives in without looking anything up, the code sends the answer back once to be checked. Sums, clock times ("8:15 - 47 min - 10 min") and date questions ("in 3 weeks", "days until 1 January") are worked out by code, not by the model; a clock time it worked out in its head is sent back once.
 
 ## Web search reads the pages
 
