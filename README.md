@@ -242,3 +242,7 @@ A job written as `route: FROM > TO, arrive 8:15` asks the timetable directly and
 Times can be written loosely, in English or Dutch: "5pm tomorrow", "in half an hour", "herinner me morgen om 9 uur aan de tandarts". A stop name that only vaguely matches ("Hogwarts") is refused instead of planned.
 
 Set `GAME_MATCH` in `data/local.env` (e.g. `mygame[.]exe`) to unload the model while that program runs.
+
+## Licence
+
+[MIT](LICENSE). Bundled and downloaded third-party code keeps its own licence: see [THIRD_PARTY.md](THIRD_PARTY.md).
