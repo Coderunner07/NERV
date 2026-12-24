@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>NERV Docs</title>
+<style>
+:root{--bg:#050403;--panel:#0d0906;--orange:#ff7a1a;--ink:#ffd9ae;--dim:#c08a55;--line:#7a3d0c}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:15px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);color:var(--ink);color-scheme:dark;max-width:1100px;margin:auto;
+  padding:calc(10px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}
+button,input,select,textarea,a.back{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);min-height:44px;padding:0 12px}
+button,a.back{cursor:pointer;color:var(--orange);border-color:var(--orange);text-transform:uppercase}
+a.back,label.back{display:inline-flex;align-items:center;text-decoration:none;cursor:pointer;color:var(--orange);border:1px solid var(--orange);min-height:44px;padding:0 12px;text-transform:uppercase}
+a[aria-current]{background:var(--orange);color:#140900;font-weight:700}
+label.back:focus-within{outline:3px solid #52ff7a}
+label.file input{position:absolute;opacity:0;width:1px;height:1px}
+:focus-visible{outline:3px solid #52ff7a}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.row input,.row select{flex:1;min-width:140px}
+#panes{display:grid;gap:8px;grid-template-columns:1fr}
+@media(min-width:800px){#panes{grid-template-columns:1fr 1fr}}
+#notes{border:1px solid var(--line);padding:6px;margin-bottom:8px}.c{display:flex;gap:8px;align-items:baseline;margin:4px 0}.c.done{opacity:.5;text-decoration:line-through}.c q{color:var(--dim)}.c button{min-height:32px}
+#preview.suggest{white-space:pre-wrap;background:#fff}.chg{cursor:pointer;border-radius:3px;padding:0 1px}.chg del{background:#fcc;color:#900}.chg ins{background:#cfc;color:#060;text-decoration:none}.chg.off ins{opacity:.35;text-decoration:line-through}.chg.off del{background:none;color:inherit;text-decoration:none}
+#bar button{min-width:44px;padding:0 8px}#bar select{flex:0 0 130px;min-width:0}#count{margin-left:auto;align-self:center;color:var(--dim)}
+#text{height:55dvh;border:1px solid var(--line);background:var(--panel);overflow:hidden}
+.cm-editor{height:100%;color:var(--ink);font-size:16px}.cm-editor.cm-focused{outline:3px solid #52ff7a}.cm-scroller{overflow:auto;line-height:1.5;font-family:inherit}.cm-content{padding:10px}.cm-cursor{border-left-color:var(--orange)!important}.cm-activeLine{background:#ffffff0d}.cm-selectionBackground{background:#ff7a1a55!important}.cm-panels,.cm-panel input,.cm-panel button{background:var(--panel);color:var(--ink)}
+#preview{background:#fff;color:#111;font:16px/1.5 "Times New Roman",serif;padding:24px;height:55dvh;overflow:auto;overflow-wrap:anywhere}
+#preview img{max-width:100%}
+#preview h1,#preview h2,#preview h3,#preview p,#preview ul,#preview ol,#preview table,#preview pre,#preview blockquote{margin:0 0 .7em}
+#preview ul,#preview ol,#preview blockquote{padding-left:1.8em}
+#preview table{border-collapse:collapse}#preview td{border:1px solid #888;padding:3px 8px}
+#preview pre{white-space:pre-wrap;font-size:13px}
+#preview.essay{line-height:2}
+#preview.essay h1,#preview.report h1{text-align:center}
+#preview.report,#preview.notes{font-family:Arial,sans-serif;font-size:15px}
+#preview.report :is(h1,h2,h3){color:#1f4e79}
+#preview.notes{font-size:14px;line-height:1.3}
+#preview.notes :is(h1,h2,h3){color:#7a3d0c}
+#note{min-height:1.5em;color:var(--dim)}
+@media print{body{background:#fff;padding:0}body>*:not(#panes),#text{display:none}#panes{display:block}
+  #preview{height:auto;overflow:visible;padding:0}}
+</style>
+<nav class="row"><a class="back" id="back" href="/">‹ NERV</a><a class="back tab" href="/docs" aria-current="page">Docs</a><a class="back" href="/sheets">Sheets</a><a class="back" href="/slides">Slides</a><label class="back file">Open file<input type="file" id="import" accept=".docx,.md,.txt,.doc,.rtf,.odt"></label></nav>
+<div class="row">
+  <select id="list" aria-label="Open a document"></select>
+  <input id="title" placeholder="Title" aria-label="Title" maxlength="60"></div>
+<div class="row"><select id="style" aria-label="Style"><option value="essay">Essay (double spaced)</option>
+    <option value="report">Report</option><option value="notes">Notes</option></select><button id="save">Save</button><button id="word">Word</button><button id="pdf">PDF</button></div>
+<div class="row" id="bar" role="toolbar" aria-label="Formatting">
+  <button data-p="# " title="Heading 1">H1</button><button data-p="## " title="Heading 2">H2</button><button data-p="### " title="Heading 3">H3</button>
+  <button data-w="**" title="Bold (Cmd-B)"><b>B</b></button><button data-w="*" title="Italic (Cmd-I)"><i>I</i></button>
+  <button data-p="- " title="Bullets">• List</button><button data-p="1. " title="Numbers">1. List</button><button data-p="> " title="Quote">Quote</button>
+  <button data-i="[text](https://)" title="Link">Link</button><button data-i="&#10;| Column | Column |&#10;|---|---|&#10;| | |&#10;" title="Table">Table</button>
+  <button data-i="&#10;[TOC]&#10;" title="Table of contents">Contents</button><label class="back file" title="Insert a picture"><input type="file" id="picture" accept="image/*" hidden>Picture</label><button id="comment" title="Comment on the selected text">Comment</button><button data-i="[^1]" title="Footnote; write it at the end as [^1]: text">Note</button>
+  <select id="versions" aria-label="Earlier versions"><option value="">History</option></select><span id="count" role="status"></span></div>
+<div class="row"><input id="ask" aria-label="What should the model write or change" placeholder="Select text, then say what to change (or ask for a first draft)">
+  <button id="go">Ask</button><button id="more" title="Write the next part after the selection or the end">Continue</button><button id="apply" hidden>Apply</button><button id="discard" hidden>Discard</button><button id="undo" hidden>Undo</button></div>
+<div id="note" role="status"></div>
+<div id="notes" hidden><div id="clist"></div></div>
+<div id="panes"><div id="text"></div><div id="preview"></div></div>
+<script src="/editor.js">$("#picture").onchange = safely(addPicture);
+</script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s), key = localStorage.getItem("key") || "";
+const words = () => { const n = (T.value.match(/\S+/g) || []).length; $("#count").textContent = `${n} words · ${Math.max(1, Math.round(n / 200))} min read`; };
+$("#bar").onclick = e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.p) T.prefix(b.dataset.p); else if (b.dataset.w) T.wrap(b.dataset.w); else T.insert(b.dataset.i);
+};
+async function addPicture(e) {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  const r = await fetch("/api/upload", {method: "POST", headers: {"X-Key": key, "X-Name": encodeURIComponent(file.name)}, body: file}), up = await r.json();
+  if (!r.ok) throw new Error(up.error);
+  T.insert(`\n![${file.name.replace(/\.\w+$/, "").replace(/[\[\]()]/g, "")}](${(await api("/api/office/image", {file: up.file})).path})\n`);
+}
+const T = makeEditor(document.getElementById("text"), {onsave: () => $("#save").click()});
+let saved = "", before = null;
+$("#back").href = "/#" + key;
+
+const esc = s => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const inline = s => esc(s).replace(/!\[([^\]]*)\]\((media\/[0-9a-f]{8,}\.png)\)/g, '<img alt="$1" src="/$2">').replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*([^*\s][^*]*)\*/g, "<i>$1</i>");
+function html(md) {  // everything is escaped before any tag is added
+  return md.split(/\n{2,}|(?=^#{1,3} )/m).map(b => {
+    const l = b.trim().split("\n");
+    let m;
+    if (!b.trim()) return "";
+    if (l[0].startsWith("```")) return "<pre>" + esc(l.slice(1).join("\n").replace(/```$/, "")) + "</pre>";
+    if (m = l[0].match(/^(#{1,3}) (.*)/)) return `<h${m[1].length}>${inline(m[2])}</h${m[1].length}>` + html(l.slice(1).join("\n"));
+    if (l.every(x => x.startsWith("|"))) return "<table>" + l.filter(x => !/^[|\s:-]+$/.test(x)).map(x =>
+      "<tr>" + x.replace(/^\||\|$/g, "").split("|").map(c => `<td>${inline(c.trim())}</td>`).join("") + "</tr>").join("") + "</table>";
+    for (const [tag, re] of [["ul", /^\s*[-*+] /], ["ol", /^\s*\d+[.)] /]])
+      if (re.test(l[0])) return `<${tag}>` + l.map(x => `<li>${inline(x.replace(re, ""))}</li>`).join("") + `</${tag}>`;
+    if (l[0].startsWith(">")) return "<blockquote>" + inline(l.map(x => x.replace(/^> ?/, "")).join(" ")) + "</blockquote>";
+    return "<p>" + inline(l.join(" ")) + "</p>";
+  }).join("");
+}
+const render = () => { $("#preview").innerHTML = html(T.value); $("#preview").className = $("#style").value; };
+const MARK = /^<!-- style: (\w+) -->\n?/;  // kept in the file, not shown in the editor
+const note = s => $("#note").textContent = s;
+
+async function api(path, body) {
+  const r = await fetch(path, {method: body ? "POST" : "GET", headers: {"X-Key": key}, body: body && JSON.stringify(body)});
+  if (!r.ok) throw new Error((await r.json()).error);
+  return path.endsWith("/word") ? r.blob() : r.json();
+}
+const safely = fn => () => fn().catch(e => note("⚠ " + e.message));
+const dirty = () => T.value !== saved;
+
+async function refresh(current) {
+  const {docs} = await api("/api/docs");
+  $("#list").replaceChildren(new Option("— new document —", ""), ...docs.map(d => new Option(d, d)));
+  $("#list").value = current || "";
+}
+async function loadComments() {
+  const name = $("#list").value, {comments} = name ? await api("/api/docs/comments", {name}) : {comments: []};
+  $("#notes").hidden = !comments.length;
+  $("#clist").replaceChildren(...comments.map(c => {
+    const row = Object.assign(document.createElement("div"), {className: "c" + (c.done ? " done" : "")});
+    const quote = Object.assign(document.createElement("q"), {textContent: c.quote.slice(0, 60)});
+    const mk = (label, action) => Object.assign(document.createElement("button"), {textContent: label, onclick: safely(async () => {
+      await api("/api/docs/comments", {name, action, id: c.id}); await loadComments(); })});
+    row.append(Object.assign(document.createElement("span"), {textContent: c.time}), c.quote ? quote : "", Object.assign(document.createElement("span"), {textContent: c.text}),
+      mk(c.done ? "Reopen" : "Done", "resolve"), mk("Delete", "delete"));
+    return row;
+  }));
+}
+$("#comment").onclick = safely(async () => {
+  const name = $("#list").value;
+  if (!name || dirty()) throw new Error("save the document first, then comment");
+  const text = prompt("Your comment");
+  if (!text) return;
+  await api("/api/docs/comments", {name, action: "add", text, quote: T.value.slice(T.selectionStart, T.selectionEnd)});
+  await loadComments();
+});
+async function loadVersions(name) {
+  const {versions} = name ? await api("/api/docs/versions", {name}) : {versions: []};
+  const label = v => `${v.slice(6, 8)}/${v.slice(4, 6)} ${v.slice(9, 11)}:${v.slice(11, 13)}`;
+  $("#versions").replaceChildren(new Option(versions.length ? "History" : "No history", ""), ...versions.map(v => new Option(label(v), v)));
+}
+$("#versions").onchange = safely(async () => {
+  const stamp = $("#versions").value, name = $("#list").value;
+  if (!stamp) return;
+  if (dirty() && !confirm("Replace what is on screen with that version? (nothing is saved until you press Save)")) return;
+  const {text} = await api("/api/docs/version", {name, stamp});
+  T.value = text.replace(MARK, "");
+  $("#versions").value = "";
+});
+async function save() {
+  const title = $("#title").value.trim();
+  if (!title) { $("#title").focus(); throw new Error("give it a title first"); }
+  // a new title must not silently replace another document
+  if (title !== $("#list").value && [...$("#list").options].some(o => o.value === title.toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, "-"))
+      && !confirm("Replace the document with that name?")) throw new Error("not saved");
+  const {name} = await api("/api/docs/save", {name: title, text: T.value, style: $("#style").value});
+  saved = T.value;
+  $("#title").value = name;
+  await refresh(name);
+  loadVersions(name);
+  note("saved " + name);
+  return name;
+}
+$("#save").onclick = safely(save);
+$("#word").onclick = safely(async () => {
+  const name = await save(), a = document.createElement("a");
+  a.href = URL.createObjectURL(await api("/api/docs/word", {name}));
+  a.download = name + ".docx";
+  a.click();
+});
+$("#pdf").onclick = safely(async () => {  // a real PDF from LibreOffice; if that is not available, the browser's own "Save as PDF"
+  const name = await save(), r = await fetch("/api/office/pdf", {method: "POST", headers: {"X-Key": key}, body: JSON.stringify({kind: "doc", name})});
+  if (!r.ok) { note("LibreOffice: " + (await r.json()).error + " - using the browser's print instead"); return print(); }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await r.blob());
+  a.download = name + ".pdf";
+  a.click();
+});
+$("#list").onchange = safely(async () => {
+  const name = $("#list").value;
+  if (dirty() && !confirm("Discard unsaved changes?")) return;
+  const raw = name ? (await api("/api/docs", {name})).text : "";
+  $("#style").value = raw.match(MARK)?.[1] || "essay";
+  saved = T.value = raw.replace(MARK, "");
+  $("#title").value = name;
+  $("#undo").hidden = true;
+  render();
+  words();
+  loadVersions(name);
+  loadComments();
+});
+// Co-writer: the model proposes, you see every change as a diff and accept or reject each one.
+let pending = null;
+function diffWords(a, b) {
+  const x = a.split(/(\s+)/).filter(Boolean), y = b.split(/(\s+)/).filter(Boolean), n = x.length, m = y.length;
+  if (n * m > 4_000_000) return [{ch: true, del: a, ins: b, take: true}];
+  const dp = Array.from({length: n + 1}, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = x[i] === y[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const out = [];
+  const add = (k, t) => {
+    const last = out[out.length - 1];
+    if (k === "eq") { if (last && !last.ch) last.text += t; else out.push({text: t}); return; }
+    const c = last && last.ch ? last : out[out.push({ch: true, del: "", ins: "", take: true}) - 1];
+    c[k] += t;
+  };
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (x[i] === y[j]) { add("eq", x[i]); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) add("del", x[i++]); else add("ins", y[j++]);
+  }
+  while (i < n) add("del", x[i++]);
+  while (j < m) add("ins", y[j++]);
+  return out;
+}
+function showSuggestion() {
+  const {segs} = pending, changes = segs.filter(g => g.ch);
+  $("#preview").className = "suggest";
+  $("#preview").replaceChildren(...segs.map(g => {
+    if (!g.ch) return document.createTextNode(g.text);
+    const el = Object.assign(document.createElement("span"), {className: "chg" + (g.take ? "" : " off"), title: "Click to accept or reject this change"});
+    if (g.del) el.append(Object.assign(document.createElement("del"), {textContent: g.del}));
+    if (g.ins) el.append(Object.assign(document.createElement("ins"), {textContent: g.ins}));
+    el.onclick = () => { g.take = !g.take; showSuggestion(); };
+    return el;
+  }));
+  const taken = changes.filter(g => g.take).length;
+  $("#apply").textContent = `Apply ${taken} of ${changes.length}`;
+  $("#apply").hidden = $("#discard").hidden = false;
+}
+function endSuggestion() { pending = null; T.readOnly = false; $("#apply").hidden = $("#discard").hidden = true; render(); }
+async function suggest(instruction, a, b, compose) {
+  const old = T.value;
+  $("#go").disabled = $("#more").disabled = T.readOnly = true;
+  note("the co-writer is thinking… (can take a minute)");
+  try {
+    const r = await api("/api/docs/revise", {instruction, text: compose ? old.slice(Math.max(a, b - 3000), b) : old.slice(a, b)});
+    const gap = /\n\n$/.test(old.slice(0, b)) || !b ? "" : /\n$/.test(old.slice(0, b)) ? "\n" : "\n\n";
+    const proposed = compose ? gap + r.text.trim() + "\n" : r.text;
+    pending = {old, a, b, segs: diffWords(old.slice(a, b), proposed)};
+    if (!pending.segs.some(g => g.ch)) { pending = null; T.readOnly = false; return note("no change suggested"); }
+    showSuggestion();
+    note(r.cut ? "the draft hit the length limit; apply it, then ask it to continue" : "suggestion: click a change to leave it out, then Apply. Check facts yourself");
+  } finally { $("#go").disabled = $("#more").disabled = false; if (!pending) T.readOnly = false; }
+}
+$("#go").onclick = safely(async () => {
+  const instruction = $("#ask").value.trim();
+  if (!instruction) return $("#ask").focus();
+  const all = T.selectionStart === T.selectionEnd;
+  await suggest(instruction, all ? 0 : T.selectionStart, all ? T.value.length : T.selectionEnd);
+});
+$("#more").onclick = safely(async () => {
+  const end = T.selectionEnd === T.selectionStart ? T.value.length : T.selectionEnd;
+  await suggest($("#ask").value.trim() || "Continue the text: write the next paragraph or two in the same style. Reply with only the new text, not the old.", end, end, true);
+});
+$("#apply").onclick = () => {
+  const {old, a, b, segs} = pending;
+  before = old;
+  T.readOnly = false;
+  T.value = old.slice(0, a) + segs.map(g => g.ch ? (g.take ? g.ins : g.del) : g.text).join("") + old.slice(b);
+  $("#undo").hidden = false;
+  endSuggestion();
+  note("applied. Save when you are happy");
+};
+$("#discard").onclick = () => { endSuggestion(); note("discarded"); };
+$("#undo").onclick = () => { T.value = before; $("#undo").hidden = true; render(); };
+T.oninput = () => { render(); words(); };
+$("#style").onchange = () => { saved = null; render(); };  // a new style is an unsaved change
+addEventListener("beforeunload", e => { if (dirty()) e.preventDefault(); });
+$("#import").onchange = safely(async () => {
+  const file = $("#import").files[0];
+  const r = await fetch("/api/upload", {method: "POST", headers: {"X-Key": key, "X-Name": encodeURIComponent(file.name)}, body: file});
+  const up = await r.json();
+  if (!r.ok) throw new Error(up.error);
+  const item = await api("/api/office/import", {file: up.file});
+  await refresh(item.name);
+  $("#list").onchange();
+});
+safely(async () => {
+  const name = decodeURIComponent(location.hash.slice(1));
+  await refresh(name);
+  if ($("#list").value) await $("#list").onchange();
+})();
+</script>
+</html>

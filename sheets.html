@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>NERV Sheets</title>
+<link rel="stylesheet" href="/office.css">
+<style>
+#tabs{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}#tabs [aria-selected=true]{border-color:var(--orange);color:var(--orange)}
+#grid{overflow:auto;max-height:62dvh;border:1px solid var(--line)}
+table{border-collapse:collapse}
+th{position:sticky;top:0;background:var(--panel);color:var(--orange);font-weight:700;padding:4px 8px;border:1px solid var(--line);z-index:1}
+th.n{left:0;top:auto;z-index:0}
+td{border:1px solid var(--line);padding:0}
+td input{width:120px;min-height:36px;border:0;background:transparent;color:var(--ink);font:inherit;font-size:16px;padding:0 6px}
+tr:nth-child(2) td input{font-weight:700}
+@media print{body{background:#fff;color:#000;padding:0}body>*:not(#grid){display:none}#grid{overflow:visible;max-height:none;border:0}
+  th,td{border-color:#999;color:#000;background:#fff}td input{color:#000}}
+</style>
+<nav class="row"><a class="tab home" href="/">‹ NERV</a><a class="tab" href="/docs">Docs</a><a class="tab" href="/sheets" aria-current="page">Sheets</a><a class="tab" href="/slides">Slides</a></nav>
+<div class="row"><select id="list" aria-label="Open a sheet"></select><input id="title" placeholder="Title" aria-label="Title" maxlength="60"></div>
+<div class="row"><button id="save">Save</button><button id="excel">Excel</button><button id="pdf">PDF</button><label class="file">Open file<input type="file" id="import" accept=".xlsx,.csv,.xls,.ods"></label>
+  <button id="addrow">+ Row</button><button id="addcol">+ Column</button></div>
+<div class="row" id="fmt" role="toolbar" aria-label="Format the selected cell"><button data-f="b" title="Bold"><b>B</b></button><button data-f="money">1,234.50</button><button data-f="percent">%</button><button data-f="plain">Plain</button><span id="tabs" role="tablist"></span></div>
+<div class="row"><input id="ask" aria-label="What should the model change" placeholder="e.g. add a total row, or a column for 21% VAT"><button id="go">Ask</button><button id="undo" hidden>Undo</button></div>
+<div id="note" role="status"></div>
+<div id="grid"></div>
+<script src="/office.js"></script>
+<script src="/formula.js"></script>
+<script>
+"use strict";
+let rows = [], width = 6, height = 15, saved = "[]", before = null, fmts = {}, sheets = [], sheetNo = 0, here = "";
+const letter = c => (c >= 26 ? letter(Math.floor(c / 26) - 1) : "") + String.fromCharCode(65 + c % 26);
+const trimmed = () => {  // drop empty rows and columns at the end
+  const out = rows.map(r => Array.from({length: r.length}, (_, c) => r[c] || ""));
+  for (const r of out) while (r.length && !r[r.length - 1]) r.pop();
+  while (out.length && !out[out.length - 1].length) out.pop();
+  return out;
+};
+const snapshot = () => JSON.stringify([trimmed(), fmts]);
+const dirty = () => snapshot() !== saved;
+const show = (ref, t) => {  // what a number format looks like on screen
+  const n = Number(t), f = (fmts[ref] || {}).n;
+  if (t === "" || Number.isNaN(n) || !f) return t;
+  return f === "money" ? n.toLocaleString("en", {minimumFractionDigits: 2, maximumFractionDigits: 2}) : f === "percent" ? (n * 100).toFixed(1) + "%" : String(Math.round(n));
+};
+const values = () => { for (const i of document.querySelectorAll("td input")) if (i !== document.activeElement) i.value = show(i.ref, shown(rows, i.raw())); };
+
+function draw() {
+  width = Math.min(30, Math.max(width, ...rows.map(r => r.length + 1)));
+  height = Math.min(500, Math.max(height, rows.length + 3));
+  const table = document.createElement("table"), head = table.insertRow();
+  head.append(document.createElement("th"));
+  for (let c = 0; c < width; c++) head.append(Object.assign(document.createElement("th"), {textContent: letter(c)}));
+  for (let r = 0; r < height; r++) {
+    const tr = table.insertRow();
+    tr.append(Object.assign(document.createElement("th"), {textContent: r + 1, className: "n"}));
+    for (let c = 0; c < width; c++) {
+      const input = document.createElement("input");
+      input.setAttribute("aria-label", letter(c) + (r + 1));
+      input.ref = letter(c) + (r + 1);
+      input.style.fontWeight = (fmts[input.ref] || {}).b ? "700" : "";
+      input.raw = () => (rows[r] || [])[c] || "";
+      input.onfocus = () => { here = input.ref; input.value = input.raw(); };  // the formula while editing, its result otherwise
+      input.oninput = () => { while (rows.length <= r) rows.push([]); rows[r][c] = input.value; values(); };
+      input.onblur = values;
+      input.onkeydown = e => {
+        const step = {Enter: 1, ArrowDown: 1, ArrowUp: -1}[e.key];
+        if (!step) return;
+        e.preventDefault();
+        document.querySelector(`[aria-label="${letter(c)}${r + 1 + step}"]`)?.focus();
+      };
+      tr.insertCell().append(input);
+    }
+  }
+  $("#grid").replaceChildren(table);
+  values();
+}
+function load(data) { rows = data; saved = snapshot(); before = null; $("#undo").hidden = true; width = 6; height = 15; draw(); }
+function tabs() {
+  $("#tabs").replaceChildren(...sheets.map((n, i) => Object.assign(document.createElement("button"), {textContent: n, role: "tab", ariaSelected: i === sheetNo, onclick: () => switchTo(i)})),
+    Object.assign(document.createElement("button"), {textContent: "+ Sheet", onclick: safely(addSheet)}));
+}
+async function open(name, index = 0) {
+  if (!name) { fmts = {}; sheets = []; sheetNo = 0; load([]); tabs(); $("#title").value = ""; return note(""); }
+  const r = await api("/api/office/open", {kind: "sheet", name, sheet: index});
+  fmts = r.formats; sheets = r.sheets; sheetNo = index;
+  load(r.rows);
+  tabs();
+  $("#title").value = name;
+  note("");
+}
+async function switchTo(i) {
+  if (dirty() && !confirm("Discard unsaved changes on this worksheet?")) return;
+  await open($("#list").value || $("#title").value, i);
+}
+async function addSheet() {
+  const name = await save(), title = prompt("Name of the new worksheet");
+  if (!title) return;
+  const r = await api("/api/office/addsheet", {kind: "sheet", name, title});
+  await open(name, r.sheets.length - 1);
+}
+$("#fmt").onclick = e => {
+  const b = e.target.closest("button[data-f]");
+  if (!b || !here) return note("click a cell first");
+  const f = {...(fmts[here] || {})}, k = b.dataset.f;
+  if (k === "b") f.b = f.b ? 0 : 1; else if (k === "plain") delete f.n; else f.n = k;
+  if (k === "plain") delete f.b;
+  if (Object.keys(f).length) fmts[here] = f; else delete fmts[here];
+  draw();
+  document.querySelector(`[aria-label="${here}"]`)?.focus();
+};
+async function save() {
+  const title = $("#title").value.trim();
+  if (!title) { $("#title").focus(); throw new Error("give it a title first"); }
+  if (!mayReplace(await listItems("sheet", $("#list").value), title)) throw new Error("not saved");
+  const {name} = await api("/api/office/save", {kind: "sheet", name: title, rows: trimmed(), formats: fmts, sheet: sheetNo});
+  saved = snapshot();
+  $("#title").value = name;
+  await listItems("sheet", name);
+  note("saved " + name);
+  return name;
+}
+$("#save").onclick = safely(save);
+$("#excel").onclick = safely(async () => { const name = await save(); download(await api("/api/office/file", {kind: "sheet", name}, true), name + ".xlsx"); });
+$("#pdf").onclick = safely(async () => {  // a real PDF from LibreOffice; if that is not available, the browser's own print
+  const name = await save();
+  try { download(await api("/api/office/pdf", {kind: "sheet", name}, true), name + ".pdf"); }
+  catch (e) { note("LibreOffice: " + e.message + " - using the browser's print instead"); print(); }
+});
+$("#addrow").onclick = () => { height += 5; draw(); };
+$("#addcol").onclick = () => { width += 1; draw(); };
+$("#list").onchange = safely(async () => {
+  if (dirty() && !confirm("Discard unsaved changes?")) return;
+  await open($("#list").value, 0);
+});
+$("#go").onclick = safely(async () => {
+  const instruction = $("#ask").value.trim();
+  if (!instruction) return $("#ask").focus();
+  $("#go").disabled = true;
+  note("thinking… (can take a minute)");
+  try {
+    const {cells} = await api("/api/office/ask", {instruction, rows: trimmed()});
+    before = JSON.stringify(rows);
+    for (const [ref, value] of cells) {
+      const [, l, n] = ref.match(/^([A-Z]+)(\d+)$/), c = [...l].reduce((a, x) => a * 26 + x.charCodeAt(0) - 64, 0) - 1;
+      while (rows.length < n) rows.push([]);
+      rows[n - 1][c] = value;
+    }
+    draw();
+    $("#undo").hidden = false;
+    note(`changed ${cells.length} cells. Check them, then Save`);
+  } finally { $("#go").disabled = false; }
+});
+$("#undo").onclick = () => { rows = JSON.parse(before); $("#undo").hidden = true; draw(); };
+addEventListener("beforeunload", e => { if (dirty()) e.preventDefault(); });
+safely(async () => {
+  const name = decodeURIComponent(location.hash.slice(1)), names = await listItems("sheet", name);
+  if (names.includes(name)) await open(name); else draw();
+})();
+</script>
+</html>

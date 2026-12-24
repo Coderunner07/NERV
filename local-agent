@@ -1,0 +1,21 @@
+#!/bin/bash
+# local-agent [task]                coding agent in the current folder (/help inside; -c -p --plan --ask)
+# local-agent assistant [message]   personal assistant (reminders, notes)
+# local-agent remind add "x" "5pm"  | list | done N | delete N     (no model needed)
+# local-agent ui [--phone|--lan]    web app for Mac and iPhone
+# local-agent web URL               read a page with the built-in browser
+# local-agent brief                 today's reminders and local headlines
+# local-agent uncensored [...]      same commands with the abliterated model
+# local-agent stop                  unload the model
+here="$(dirname "$(realpath "$0")")"
+if [ "${1:-}" = uncensored ]; then export PROFILE=uncensored; shift; fi
+case "${1:-}" in
+  stop) exec "$here/stop.sh";;
+  ui) shift; exec python3 "$here/ui.py" "$@";;
+  web) shift; exec python3 "$here/web.py" "$@";;
+  brief) exec python3 "$here/remind.py" brief;;
+  remind) shift; exec python3 "$here/remind.py" "$@";;
+  assistant) shift; "$here/start.sh" || exit 1; exec python3 "$here/agent.py" --assistant "$@";;
+esac
+"$here/start.sh" || exit 1
+exec python3 "$here/agent.py" --project "$PWD" "$@"

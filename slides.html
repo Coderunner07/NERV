@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>NERV Slides</title>
+<link rel="stylesheet" href="/office.css">
+<style>
+#panes{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:800px){#panes{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+textarea{width:100%;height:58dvh;padding:10px;resize:vertical}
+#preview{height:58dvh;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.slide{--b:#fff;--a:#1f4e79;--i:#222;flex:none;aspect-ratio:16/9;background:var(--b);color:var(--i);container-type:inline-size;
+  display:flex;flex-direction:column;gap:2cqw;padding:5cqw 6cqw;overflow:hidden;line-height:1.35;font-family:Calibri,Arial,sans-serif}
+.slide>*{font-size:2.4cqw}  /* children measure against the slide, the slide itself would not */
+.dark .slide{--b:#111418;--a:#6cb6ff;--i:#e8e8e8}
+.nerv .slide{--b:#050403;--a:#ff7a1a;--i:#ffd9ae}
+.slide h2{color:var(--a);font-size:4.4cqw;line-height:1.15}
+.slide.cover{justify-content:center;align-items:center;text-align:center}
+.slide.cover h2{font-size:6cqw}
+.slide.cover ul{list-style:none;padding:0}
+.content{display:flex;gap:3cqw;flex:1;min-height:0}
+.content>*{flex:1;min-width:0}
+.slide ul{padding-left:3cqw}
+.slide li.sub{margin-left:3cqw;font-size:.9em}
+.slide table{border-collapse:collapse;align-self:flex-start;font-size:.8em}
+.slide td{border:1px solid var(--a);padding:.6cqw 1cqw}
+.bars{display:flex;align-items:flex-end;gap:1cqw}
+.bars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:.7em;overflow:hidden}
+.bars i{background:var(--a);display:block}
+#present{position:fixed;inset:0;background:#000;display:grid;place-items:center;z-index:9}
+#present[hidden]{display:none}
+#present .slide{width:min(100vw,177.7vh)}
+@media print{@page{size:landscape;margin:0}body{background:#fff;padding:0;max-width:none}body>*:not(#panes),textarea,#present{display:none!important}
+  #panes{display:block}#preview{height:auto;overflow:visible;gap:0}.slide{width:100%;break-after:page;print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style>
+<nav class="row"><a class="tab home" href="/">‹ NERV</a><a class="tab" href="/docs">Docs</a><a class="tab" href="/sheets">Sheets</a><a class="tab" href="/slides" aria-current="page">Slides</a></nav>
+<div class="row"><select id="list" aria-label="Open a slide deck"></select><input id="title" placeholder="Title" aria-label="Title" maxlength="60"></div>
+<div class="row"><select id="theme" aria-label="Theme"><option value="clean">Clean (white)</option><option value="dark">Dark</option><option value="nerv">NERV</option></select>
+  <button id="save">Save</button><button id="ppt">PowerPoint</button><button id="pdf">PDF</button><button id="play">Present</button><label class="file">Picture<input type="file" id="picture" accept="image/*" hidden></label><label class="file">Open file<input type="file" id="import" accept=".pptx,.ppt,.odp"></label></div>
+<div class="row"><input id="ask" aria-label="What should the model write or change" placeholder="Ask for a deck, or select text and say what to change"><button id="go">Ask</button><button id="undo" hidden>Undo</button></div>
+<div id="note" role="status"></div>
+<div id="panes"><textarea id="text" aria-label="Slides, in Markdown" placeholder="# Deck title&#10;Your name&#10;&#10;## First slide&#10;- point&#10;  - detail&#10;Chart: Jan=4, Feb=6&#10;Notes: what to say"></textarea><div id="preview"></div></div>
+<div id="present" role="dialog" aria-label="Presentation. Arrows move, Escape closes" hidden></div>
+<script src="/office.js"></script>
+<script>
+"use strict";
+async function addPicture(e) {  // puts ![](media/...) on its own line in the slide text
+  const file = e.target.files[0], t = $("#text");
+  e.target.value = "";
+  if (!file) return;
+  const r = await fetch("/api/upload", {method: "POST", headers: {"X-Key": key, "X-Name": encodeURIComponent(file.name)}, body: file}), up = await r.json();
+  if (!r.ok) throw new Error(up.error);
+  const line = `![](${(await api("/api/office/image", {file: up.file})).path})\n`, at = t.value.lastIndexOf("\n", t.selectionStart - 1) + 1;
+  t.value = t.value.slice(0, at) + line + t.value.slice(at);
+  t.dispatchEvent(new Event("input"));
+}
+const MARK = /^<!-- theme: (\w+) -->\n?/;
+let saved = "", before = null, at = 0;
+const el = (tag, text, cls) => Object.assign(document.createElement(tag), {textContent: text || "", className: cls || ""});
+const plain = s => s.replace(/\*\*|__|`/g, "");
+const dirty = () => $("#text").value !== saved;
+
+function parse(text) {  // the same rules office.py uses for the .pptx
+  const slides = [];
+  const add = (title = "", level = 2) => slides.push({title, level, lines: [], table: [], chart: [], image: ""});
+  for (const line of text.split("\n")) {
+    let m;
+    if (m = line.match(/^(#{1,3})\s+(.*)/)) {
+      const last = slides[slides.length - 1];
+      if (last && !last.title && !last.lines.length && !last.table.length && !last.chart.length && !last.image) slides.pop();
+      add(m[2].trim(), m[1].length);
+      continue;
+    }
+    if (line.trim() === "---") { add(); continue; }
+    if (!line.trim()) continue;
+    if (!slides.length) add();
+    const s = slides[slides.length - 1];
+    if (m = line.match(/^\s*!\[[^\]]*\]\((media\/[0-9a-f]{8,}\.png)\)\s*$/)) s.image = m[1];
+    else if (m = line.match(/^\s*chart:\s*(.+)/i)) s.chart = [...m[1].matchAll(/([^,=]+)=\s*(-?\d+(?:\.\d+)?)/g)].map(x => [x[1].trim(), Number(x[2])]).slice(0, 24);
+    else if (/^\s*notes?:/i.test(line)) continue;
+    else if (line.trimStart().startsWith("|")) { if (!/^[|\s:-]+$/.test(line)) s.table.push(line.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim())); }
+    else {
+      const b = line.match(/^(\s*)(?:[-*+]|\d+[.)])\s+(.*)/);
+      s.lines.push([b && b[1].length >= 2, plain(b ? b[2] : line.trim())]);
+    }
+  }
+  return slides.flatMap(s => Array.from({length: Math.max(1, Math.ceil(s.lines.length / 8))},
+    (_, i) => ({...s, lines: s.lines.slice(i * 8, i * 8 + 8), ...(i ? {title: s.title + " (cont.)", table: [], chart: [], image: ""} : {})})));
+}
+function draw(s, number) {
+  const cover = number === 0 && s.level === 1 && !s.table.length && !s.chart.length && !s.image;
+  const box = el("div", "", "slide" + (cover ? " cover" : "")), content = el("div", "", cover ? "" : "content");
+  box.append(el("h2", s.title));
+  if (s.lines.length) {
+    const ul = el("ul");
+    for (const [sub, text] of s.lines) ul.append(el("li", text, sub ? "sub" : ""));
+    content.append(ul);
+  }
+  if (s.image) {
+    const img = el("img");
+    img.src = "/" + s.image;
+    img.style.cssText = "max-width:100%;max-height:60%;object-fit:contain";
+    content.append(img);
+  } else if (s.table.length) {
+    const t = el("table");
+    for (const row of s.table.slice(0, 12)) { const tr = t.insertRow(); for (const c of row) tr.insertCell().textContent = c; }
+    content.append(t);
+  } else if (s.chart.length) {
+    const bars = el("div", "", "bars"), top = Math.max(...s.chart.map(x => Math.abs(x[1])), 1);
+    for (const [name, v] of s.chart) {
+      const col = el("div"), bar = el("i");
+      bar.style.height = Math.abs(v) / top * 75 + "%";
+      col.append(el("span", String(v)), bar, el("span", name));
+      bars.append(col);
+    }
+    content.append(bars);
+  }
+  box.append(content);
+  return box;
+}
+function render() {
+  $("#preview").replaceChildren(...parse($("#text").value).map(draw));
+  $("#preview").className = $("#theme").value;
+}
+async function open(name) {
+  const raw = name ? (await api("/api/office/open", {kind: "deck", name})).text : "";
+  $("#theme").value = raw.match(MARK)?.[1] || "clean";
+  saved = $("#text").value = raw.replace(MARK, "");
+  $("#title").value = name;
+  $("#undo").hidden = true;
+  note("");
+  render();
+}
+async function save() {
+  const title = $("#title").value.trim();
+  if (!title) { $("#title").focus(); throw new Error("give it a title first"); }
+  if (!mayReplace(await listItems("deck", $("#list").value), title)) throw new Error("not saved");
+  const text = $("#text").value, {name} = await api("/api/office/save", {kind: "deck", name: title, text, theme: $("#theme").value});
+  saved = text;
+  $("#title").value = name;
+  await listItems("deck", name);
+  note("saved " + name);
+  return name;
+}
+$("#picture").onchange = safely(addPicture);
+$("#save").onclick = safely(save);
+$("#ppt").onclick = safely(async () => { const name = await save(); download(await api("/api/office/file", {kind: "deck", name}, true), name + ".pptx"); });
+$("#pdf").onclick = safely(async () => {  // a real PDF from LibreOffice; if that is not available, the browser's own print
+  const name = await save();
+  try { download(await api("/api/office/pdf", {kind: "deck", name}, true), name + ".pdf"); }
+  catch (e) { note("LibreOffice: " + e.message + " - using the browser's print instead"); print(); }
+});
+$("#list").onchange = safely(async () => {
+  if (dirty() && !confirm("Discard unsaved changes?")) return;
+  await open($("#list").value);
+});
+$("#go").onclick = safely(async () => {
+  const instruction = $("#ask").value.trim(), t = $("#text");
+  if (!instruction) return $("#ask").focus();
+  const all = t.selectionStart === t.selectionEnd, old = t.value;
+  const [a, b] = all ? [0, old.length] : [t.selectionStart, t.selectionEnd];
+  $("#go").disabled = t.readOnly = true;
+  note("writing… (can take a minute)");
+  try {
+    const r = await api("/api/docs/revise", {instruction: instruction + ". Write slides: first line # and the real title, then ## headings with short - bullets.", text: old.slice(a, b)});
+    before = old;
+    t.value = old.slice(0, a) + r.text + old.slice(b);
+    $("#undo").hidden = false;
+    render();
+    note(r.cut ? "hit the length limit: ask for the rest" : "done. Check facts yourself, then Save");
+  } finally { $("#go").disabled = t.readOnly = false; }
+});
+$("#undo").onclick = () => { $("#text").value = before; $("#undo").hidden = true; render(); };
+$("#text").oninput = render;
+$("#theme").onchange = () => { saved = null; render(); };
+function show(n) {
+  const slides = parse($("#text").value);
+  if (!slides.length) return;
+  at = Math.max(0, Math.min(n, slides.length - 1));
+  $("#present").className = $("#theme").value;
+  $("#present").replaceChildren(draw(slides[at], at));
+  $("#present").hidden = false;
+}
+$("#play").onclick = () => show(0);
+$("#present").onclick = e => e.clientX < innerWidth / 3 ? show(at - 1) : at + 1 < parse($("#text").value).length ? show(at + 1) : $("#present").hidden = true;
+addEventListener("keydown", e => {
+  if ($("#present").hidden) return;
+  if (e.key === "Escape") $("#present").hidden = true;
+  else if (["ArrowRight", " ", "Enter", "PageDown"].includes(e.key)) { e.preventDefault(); show(at + 1); }
+  else if (["ArrowLeft", "PageUp"].includes(e.key)) show(at - 1);
+});
+addEventListener("beforeunload", e => { if (dirty()) e.preventDefault(); });
+safely(async () => {
+  const name = decodeURIComponent(location.hash.slice(1)), names = await listItems("deck", name);
+  if (names.includes(name)) await open(name); else render();
+})();
+</script>
+</html>

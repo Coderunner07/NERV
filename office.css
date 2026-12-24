@@ -1,0 +1,12 @@
+:root{--bg:#050403;--panel:#0d0906;--orange:#ff7a1a;--ink:#ffd9ae;--dim:#c08a55;--line:#7a3d0c}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:15px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);color:var(--ink);color-scheme:dark;max-width:1100px;margin:auto;
+  padding:calc(10px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}
+button,input,select,textarea,a.tab,label.file{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);min-height:44px;padding:0 12px}
+button,a.tab,label.file{cursor:pointer;color:var(--orange);border-color:var(--orange);text-transform:uppercase;display:inline-flex;align-items:center;text-decoration:none}
+a.tab[aria-current]{background:var(--orange);color:#140900;font-weight:700}
+:focus-visible,label.file:focus-within{outline:3px solid #52ff7a}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.row input,.row select{flex:1;min-width:140px}
+label.file input{position:absolute;opacity:0;width:1px;height:1px}
+#note{min-height:1.5em;color:var(--dim)}

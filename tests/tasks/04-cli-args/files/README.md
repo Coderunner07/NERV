@@ -1,0 +1,2 @@
+# greet
+Small CLI.

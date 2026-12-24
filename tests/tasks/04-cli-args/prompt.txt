@@ -1,0 +1,1 @@
+Write greet.py, a command line program using argparse: a positional argument name, an option --times N (integer, default 1) and a flag --shout. It prints 'Hello, NAME!' N times, one per line, all upper case when --shout is given.

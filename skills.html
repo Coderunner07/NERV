@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>NERV Skills</title>
+<style>
+:root{--bg:#050403;--panel:#0d0906;--orange:#ff7a1a;--ink:#ffd9ae;--dim:#c08a55;--line:#7a3d0c}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:15px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);color:var(--ink);color-scheme:dark;max-width:900px;margin:auto;
+  padding:calc(10px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}
+button,input,select,textarea,a.back{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);min-height:44px;padding:0 12px}
+button,a.back{cursor:pointer;color:var(--orange);border-color:var(--orange);text-transform:uppercase}
+a.back{display:inline-flex;align-items:center;text-decoration:none}
+:focus-visible{outline:3px solid #52ff7a}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.row input,.row select{flex:1;min-width:140px}
+textarea{width:100%;height:45dvh;padding:10px;resize:vertical;margin-bottom:8px;white-space:pre;tab-size:4}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--line);padding:10px;min-height:44px}
+#note{min-height:1.5em;color:var(--dim)}
+</style>
+<div class="row"><a class="back" id="back" href="/">‹ NERV</a>
+  <select id="list" aria-label="Open a skill"></select>
+  <input id="name" placeholder="skill_name" aria-label="Skill name" maxlength="40" autocapitalize="off"></div>
+<div class="row"><input id="ask" aria-label="What should the skill do" placeholder="What should it do? (e.g. count words in my documents)">
+  <button id="draft">Write it</button></div>
+<div class="row"><input id="desc" aria-label="Short description" placeholder="Short description (the assistant reads this)" maxlength="120"></div>
+<textarea id="code" aria-label="Python code" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="import sys"></textarea>
+<div class="row"><button id="save">Approve &amp; save</button><button id="delete">Delete</button>
+  <input id="args" aria-label="Arguments" placeholder="arguments" autocapitalize="off"><button id="run">Run</button></div>
+<div id="note" role="status">Read the code before saving. Skills are offline unless they have the line "# internet: yes"; those cannot read your files. All write only in workspace/.</div>
+<pre id="out" aria-label="Output"></pre>
+<script>
+"use strict";
+const $ = s => document.querySelector(s), key = localStorage.getItem("key") || "";
+$("#back").href = "/#" + key;
+let saved = "";
+const note = s => $("#note").textContent = s;
+async function api(path, body) {
+  const r = await fetch(path, {method: body ? "POST" : "GET", headers: {"X-Key": key}, body: body && JSON.stringify(body)});
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error);
+  return data;
+}
+const safely = fn => () => fn().catch(e => note("⚠ " + e.message));
+async function refresh(current) {
+  const {skills} = await api("/api/skills");
+  $("#list").replaceChildren(new Option("— new skill —", ""), ...skills.map(s => new Option(s, s)));
+  $("#list").value = current || "";
+}
+$("#list").onchange = safely(async () => {
+  const name = $("#list").value;
+  if ($("#code").value !== saved && !confirm("Discard unsaved changes?")) return;
+  const s = name ? await api("/api/skills", {name}) : {description: "", code: ""};
+  $("#name").value = name;
+  $("#desc").value = s.description;
+  saved = $("#code").value = s.code;
+  $("#out").textContent = "";
+});
+$("#draft").onclick = safely(async () => {
+  const task = $("#ask").value.trim();
+  if (!task) return $("#ask").focus();
+  if ($("#code").value !== saved && !confirm("Replace the unsaved code?")) return;
+  $("#draft").disabled = true;
+  note("writing… (can take a minute)");
+  try {
+    $("#code").value = (await api("/api/skills/draft", {task, code: $("#code").value})).code;
+    if (!$("#desc").value) $("#desc").value = task.slice(0, 120);
+    note("read it, then Approve & save");
+  } finally { $("#draft").disabled = false; }
+});
+$("#save").onclick = safely(async () => {
+  const name = $("#name").value.trim();
+  if (!name) { $("#name").focus(); throw new Error("give it a name (lower case, _)"); }
+  if (name !== $("#list").value && [...$("#list").options].some(o => o.value === name) && !confirm("Replace the skill with that name?")) return;
+  if (/^# internet: yes\s*$/m.test($("#code").value) && !confirm("This skill gets INTERNET access. It can send out whatever it is given. Save?")) return;
+  await api("/api/skills/save", {name, description: $("#desc").value, code: $("#code").value});
+  saved = $("#code").value;
+  await refresh(name);
+  note("saved " + name);
+});
+$("#run").onclick = safely(async () => {
+  if (!$("#list").value || $("#code").value !== saved) throw new Error("save it first");
+  $("#out").textContent = "running…";
+  $("#out").textContent = (await api("/api/skills/run", {name: $("#list").value, args: $("#args").value})).output;
+});
+$("#delete").onclick = safely(async () => {
+  const name = $("#list").value;
+  if (!name || !confirm("Delete " + name + "?")) return;
+  await api("/api/skills/delete", {name});
+  saved = $("#code").value = $("#name").value = $("#desc").value = "";
+  await refresh();
+  note("deleted " + name);
+});
+safely(refresh)();
+</script>
+</html>

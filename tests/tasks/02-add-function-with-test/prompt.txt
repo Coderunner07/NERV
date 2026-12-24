@@ -1,0 +1,1 @@
+Add a function slugify(title) to text_utils.py: lowercase, every run of characters that are not a-z or 0-9 becomes one hyphen, no leading or trailing hyphen. Also add a unittest for it in test_text_utils.py.

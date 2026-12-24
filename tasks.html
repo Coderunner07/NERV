@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>NERV Tasks</title>
+<style>
+:root{--bg:#050403;--panel:#0d0906;--orange:#ff7a1a;--amber:#ffb340;--green:#52ff7a;--red:#ff3b30;--ink:#ffd9ae;--dim:#c08a55;--line:#7a3d0c}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:15px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);color:var(--ink);color-scheme:dark;max-width:900px;margin:auto;
+  padding:calc(10px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}
+button,input,a.back{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);min-height:44px;padding:0 12px}
+button,a.back{cursor:pointer;color:var(--orange);border-color:var(--orange);text-transform:uppercase}
+a.back{display:inline-flex;align-items:center;text-decoration:none}
+:focus-visible{outline:3px solid var(--green)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+form input{flex:1;min-width:200px}
+#ideas button{font-size:12px;text-transform:none;border-color:var(--line);color:var(--dim)}
+article{border:1px solid var(--line);border-left:4px solid var(--orange);background:var(--panel);padding:10px;margin-bottom:8px;overflow-wrap:anywhere}
+article.needs{border-color:var(--amber);border-width:2px 2px 2px 4px}
+article.done{border-left-color:var(--green)}
+article.failed{border-left-color:var(--red)}
+header{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+header button{border:0;color:var(--dim)}
+small{display:block;color:var(--dim);text-transform:uppercase;font-size:12px}
+.result,pre{white-space:pre-wrap;margin-top:8px}
+pre{border:1px solid var(--amber);padding:8px;max-height:30dvh;overflow:auto}
+#note{min-height:1.5em;color:var(--dim)}
+</style>
+<div class="row"><a class="back" id="back" href="/">‹ NERV</a></div>
+<form class="row" id="new"><input id="text" aria-label="New task" placeholder="Hand over a task…" maxlength="2000"><button>Add</button></form>
+<div class="row" id="ideas" aria-label="Suggested tasks"></div>
+<div id="note" role="status"></div>
+<main id="list"></main>
+<script>
+"use strict";
+const $ = s => document.querySelector(s), key = localStorage.getItem("key") || "";
+$("#back").href = "/#" + key;
+const IDEAS = ["Brief me: today's reminders and the main news", "How is my Mac doing: disk, memory and battery?",
+  "Check my server's health", "Every day at 8, check my server and tell me"];
+const el = (tag, cls, text) => Object.assign(document.createElement(tag), {className: cls || "", textContent: text || ""});
+const button = (text, press) => Object.assign(el("button", "", text), {type: "button", onclick: () => press().catch(fail)});
+const fail = e => $("#note").textContent = "⚠ " + e.message;
+async function api(path, body) {
+  const r = await fetch(path, {method: body ? "POST" : "GET", headers: {"X-Key": key}, body: body && JSON.stringify(body)});
+  if (!r.ok) throw new Error((await r.json()).error);
+  return r;
+}
+async function download(name) {
+  const link = el("a");
+  link.href = URL.createObjectURL(await (await api("/api/file", {name})).blob());
+  link.download = name.split("/").pop();
+  link.click();
+}
+let shown = "";
+async function refresh() {
+  const {tasks} = await (await api("/api/tasks")).json();
+  if (JSON.stringify(tasks) === shown) return;
+  shown = JSON.stringify(tasks);
+  $("#list").replaceChildren(...tasks.map(t => {
+    const box = el("article", t.status.split(" ")[0]), head = el("header"), title = el("div");
+    title.append(el("div", "", t.text), el("small", "", t.status + " · " + t.created));
+    head.append(title, button("✕", async () => { await api("/api/tasks/delete", {id: t.id}); await refresh(); }));
+    box.append(head);
+    if (t.status === "working" && t.steps.length) box.append(el("small", "", t.steps.at(-1)));
+    if (t.card) {
+      const row = el("div", "row");
+      const answer = ok => button(ok ? "Allow" : "Deny", async () => { await api("/api/approve", {id: t.card.id, ok}); await refresh(); });
+      row.append(answer(true), answer(false));
+      box.append(el("div", "result", "Needs you: " + t.card.reason), el("pre", "", t.card.code), row);
+    }
+    if (t.result) box.append(el("div", "result", t.result));
+    for (const name of t.files) box.append(button("⬇ " + name.split("/").pop(), () => download(name)));
+    return box;
+  }));
+  if (!tasks.length) $("#list").append(el("small", "", "Nothing handed over yet."));
+}
+async function add(text) {
+  await api("/api/tasks/add", {text});
+  $("#text").value = $("#note").textContent = "";
+  await refresh();
+}
+$("#new").onsubmit = e => { e.preventDefault(); const text = $("#text").value.trim(); if (text) add(text).catch(fail); };
+$("#ideas").append(...IDEAS.map(i => button(i, () => add(i))));
+refresh().catch(fail);
+setInterval(() => document.hidden || refresh().catch(fail), 2000);
+</script>
+</html>

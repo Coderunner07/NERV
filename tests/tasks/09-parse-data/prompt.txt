@@ -1,0 +1,1 @@
+Write summary.py that reads sales.csv (columns region,amount) and prints one line per region as 'region total', sorted by total from highest to lowest. Totals are integers.

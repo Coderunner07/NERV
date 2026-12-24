@@ -1,0 +1,1 @@
+In each of invoice.py, receipt.py, quote.py and refund.py, change the function so the amount is formatted with two decimals (for example 5 becomes 5.00). Put one helper money(amount) in settings.py that returns the formatted amount followed by a space and CURRENCY, and use it in all four files.

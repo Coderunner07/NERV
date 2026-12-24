@@ -1,0 +1,1 @@
+stats.py has a bug: average() returns the wrong result. Fix it.

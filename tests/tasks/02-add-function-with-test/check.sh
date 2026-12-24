@@ -1,0 +1,1 @@
+python3 -c 'from text_utils import slugify as s; assert s("Hello, World!")=="hello-world"; assert s("  A__b  3 ")=="a-b-3"; assert s("!!!")==""' && grep -q slugify test_text_utils.py && python3 -m unittest -q test_text_utils

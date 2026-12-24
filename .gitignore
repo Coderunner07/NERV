@@ -1,0 +1,19 @@
+# private: chats, reminders, keys, your settings
+/data/
+/documents/
+/workspace/
+/logs/
+/run/
+/skills/
+/toolbox/
+# downloaded or built by the install scripts
+/models/
+/vendor/
+/searxng/
+/reach/
+/ocr
+/render
+/native/build/
+xcuserdata/
+__pycache__/
+.DS_Store

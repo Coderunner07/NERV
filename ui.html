@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NERV">
+<meta name="theme-color" content="#050403">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<title>NERV</title>
+<style>
+/* NERV terminal look: pure CSS, no images or web fonts */
+:root{--bg:#050403;--panel:#0d0906;--orange:#ff7a1a;--amber:#ffb340;--green:#52ff7a;--red:#ff3b30;--ink:#ffd9ae;--dim:#c08a55;--line:#7a3d0c;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;--title:"Times New Roman","Hiragino Mincho ProN",serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:15px/1.45 var(--mono);color:var(--ink);height:100dvh;display:flex;justify-content:center;
+  background:var(--bg) linear-gradient(rgba(255,122,26,.055) 1px,transparent 1px) 0 0/100% 28px;color-scheme:dark}
+main{width:100%;max-width:1000px;display:grid;grid-template:auto auto 1fr/minmax(0,1fr);min-height:0;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px 8px;border-bottom:2px solid var(--orange);position:relative}
+header::after{content:"";position:absolute;left:0;right:0;bottom:-8px;height:6px;
+  background:repeating-linear-gradient(135deg,var(--orange) 0 10px,transparent 10px 20px)}
+h1{flex:1;font:900 34px/1 var(--title);color:var(--orange);letter-spacing:.02em;transform:scaleY(1.25);text-shadow:0 0 12px rgba(255,122,26,.45)}
+h1 small{display:block;white-space:nowrap;font:700 8px/1.4 var(--mono);letter-spacing:.12em;color:var(--dim);text-shadow:none}
+h2{font:900 17px/1.1 var(--title);letter-spacing:.14em;color:var(--orange);border-left:8px solid var(--orange);padding-left:8px;margin:0 0 10px}
+#status{font-size:11px;color:var(--green);white-space:nowrap;text-transform:uppercase}
+button,input,select,textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:0;min-height:44px;padding:0 12px}
+button{cursor:pointer;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap;border-color:var(--orange);color:var(--orange);
+  clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+button:hover,button.primary{background:var(--orange);color:#140900;font-weight:700}
+input::placeholder{color:var(--dim)}
+:focus-visible{outline:3px solid var(--green);outline-offset:-3px}
+aside{padding:18px 12px 8px;max-height:48dvh;overflow:auto}
+#magi{display:grid;grid-template:"a a" auto "b c" auto/1fr 1fr;gap:6px;margin-bottom:12px;position:relative}
+#magi div{border:1px solid var(--green);color:var(--green);text-align:center;font-size:10px;padding:9px 2px 10px;letter-spacing:.08em;
+  clip-path:polygon(10% 0,90% 0,100% 50%,90% 100%,10% 100%,0 50%);background:rgba(82,255,122,.09)}
+#magi div:nth-child(1){grid-area:a;width:56%;justify-self:center}
+#magi div:nth-child(2){grid-area:b}
+#magi div:nth-child(3){grid-area:c}
+#magi span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:900 13px var(--title);letter-spacing:.2em;color:var(--orange);
+  background:var(--bg);border:1px solid var(--orange);padding:1px 6px}
+#magi b{display:block;font:900 17px/1.2 var(--title);letter-spacing:.2em}
+#magi div.thinking{color:var(--amber);border-color:var(--amber);animation:blink 1s steps(2,start) infinite}
+#magi div.approve{color:#041a09;background:var(--green)}
+#magi div.reject{color:#1c0200;background:var(--red);border-color:var(--red)}
+#magi div.abstain{color:var(--dim);border-color:var(--dim);background:none}
+@keyframes blink{50%{background:rgba(255,179,64,.35)}}
+ul{list-style:none}
+li{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--orange);padding:6px;margin-bottom:6px}
+li .what{flex:1;min-width:0;overflow-wrap:anywhere}
+li small{display:block;color:var(--dim);font-size:12px;text-transform:uppercase}
+li.late{border-color:var(--red)}
+li.late small{color:var(--red);font-weight:700}
+li button{min-width:44px;padding:0}
+li button.del{border:0;color:var(--dim)}
+li button.del:hover{color:#140900}
+.empty{color:var(--green);font-size:13px;border-left-color:var(--green)}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--amber);letter-spacing:.1em;text-transform:uppercase}
+form{display:flex;gap:8px;flex-wrap:wrap}
+#add input{flex:1 1 130px;min-width:0}
+section{display:flex;flex-direction:column;min-height:0;border-top:1px solid var(--line)}
+#log{flex:1;overflow:auto;padding:14px 12px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:88%;padding:8px 12px;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid}
+.msg::before{display:block;font-size:10px;letter-spacing:.2em;margin-bottom:3px}
+.user{align-self:flex-end;border-color:var(--orange);background:rgba(255,122,26,.12)}
+.user::before{content:"PILOT";color:var(--orange)}
+.assistant{align-self:flex-start;border-color:var(--green);color:#caffd6;background:rgba(82,255,122,.06)}
+.assistant::before{content:"MAGI";color:var(--green)}
+.approval{border:2px solid var(--amber);padding:10px;display:grid;gap:8px;flex:none;min-width:0}
+.approval pre{max-height:40dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#000;padding:8px}
+.approval div{display:flex;gap:8px}
+.note{align-self:center;color:var(--amber);font-size:12px;text-align:center;overflow-wrap:anywhere;max-width:100%}
+#say{padding:8px 12px 12px;flex-wrap:nowrap;border-top:1px solid var(--line)}
+#say textarea{flex:1;min-width:0;border-color:var(--orange);font-size:16px;resize:none;padding:10px 12px;max-height:30dvh;field-sizing:content}
+#say{align-items:flex-end}
+#where{display:flex;gap:8px;padding:8px 12px 0;align-items:center;font-size:12px;color:var(--amber)}
+#where[hidden]{display:none}
+#where input{flex:1;min-width:0;font-size:16px}
+.assistant pre{background:#000;padding:8px;overflow:auto;white-space:pre;font-size:12px;margin:6px 0}
+.assistant code{background:#000;padding:0 3px}
+.assistant h3,.assistant h4{color:var(--green);margin:6px 0 2px;font-size:15px}
+.assistant ul,.assistant ol{padding-left:22px;list-style:revert}
+.assistant li{display:list-item;background:none;border:0;padding:0;margin:0}
+.msg{flex:none}
+.copy{display:block;margin-top:6px;min-height:28px;font-size:10px;border-color:var(--line)}
+.plan{border:1px solid var(--amber);padding:8px 12px;white-space:pre-wrap;font-size:13px;flex:none}
+#chats li button.open{flex:1;min-width:0;text-align:left;border:0;overflow:hidden;text-overflow:ellipsis}
+dialog{margin:auto;width:min(520px,92vw);max-height:80dvh;border:2px solid var(--orange);background:var(--panel);color:var(--ink);padding:18px}
+dialog::backdrop{background:rgba(0,0,0,.8)}
+dialog p{white-space:pre-wrap;margin-bottom:16px}
+@media(min-width:760px){
+  main{grid-template:auto 1fr/340px 1fr}
+  header{grid-column:1/-1}
+  aside{max-height:none}
+  section{border-top:0;border-left:1px solid var(--line);padding-top:6px}
+}
+@media(max-width:759px){
+  header{gap:6px}
+  header h1{flex:1 0 50%}
+  header button{flex:1;padding:0 2px;font-size:11px;min-height:36px;letter-spacing:0}
+  aside{max-height:26dvh}
+  #magi:not(:has(.wait,.thinking,.approve,.reject,.abstain)){display:none}  /* only while the MAGI vote */
+  #say{flex-wrap:wrap}
+  #say textarea{order:-1;flex:1 0 100%}
+  #say button{flex:1}
+}
+@media(max-width:759px){#new{flex:0 0 60px}}
+@media(prefers-reduced-motion:reduce){#magi div.bad{animation:none}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>NERV<small>PERSONAL OPERATIONS</small></h1>
+    <span id="status" role="status"></span>
+    <button id="new" type="button">New</button>
+    <button id="history" type="button">Chats</button>
+    <button id="tasks" type="button" onclick="location.href='/tasks'">Tasks</button>
+    <button type="button" onclick="location.href='/docs'">Office</button>
+    <button type="button" onclick="location.href='/skills'">Skills</button>
+    <button id="who" type="button">Dossier</button>
+  </header>
+  <aside aria-label="Reminders">
+    <div id="magi" role="group" aria-label="MAGI council">
+      <div data-unit="BALTHASAR-2">BALTHASAR·2<b>待機</b></div>
+      <div data-unit="CASPER-3">CASPER·3<b>待機</b></div>
+      <div data-unit="MELCHIOR-1">MELCHIOR·1<b>待機</b></div>
+      <span aria-hidden="true">MAGI</span>
+    </div>
+    <h2>OPERATIONS</h2>
+    <ul id="list"></ul>
+    <details>
+    <summary>+ New reminder</summary>
+    <form id="add">
+      <input name="text" placeholder="Remind me to…" aria-label="Reminder text" required>
+      <input name="when" placeholder="in 20 min, 5pm…" aria-label="When" required>
+      <select name="repeat" aria-label="Repeat"><option value="">once</option><option>daily</option><option>weekdays</option><option>weekly</option></select>
+      <button>Add</button>
+    </form>
+    </details>
+  </aside>
+  <section aria-label="Chat">
+    <div id="log" aria-live="polite"></div>
+    <div id="where" hidden>
+      <label for="folder">Folder</label>
+      <input id="folder" list="folders" placeholder="~/Downloads/some-folder" autocomplete="off">
+      <datalist id="folders"><option>~/Downloads</option><option>~/Documents</option><option>~/Desktop</option></datalist>
+    </div>
+    <form id="say">
+      <input id="file" type="file" hidden>
+      <button id="attach" type="button" aria-label="Attach a file or photo">＋</button>
+      <button id="cowork" type="button" aria-pressed="false" title="Work on the files in a folder">Cowork</button>
+      <textarea name="text" rows="1" placeholder="Enter command" aria-label="Message" enterkeyhint="send"></textarea>
+      <button id="council" type="button" title="Ask the MAGI to vote on this">MAGI</button>
+      <button id="go" class="primary">Launch</button>
+    </form>
+  </section>
+</main>
+<dialog id="chats">
+  <h2>CHATS</h2><ul></ul>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<dialog id="about">
+  <h2>MAGI PERSONALITY</h2><p id="persona"></p>
+  <h2>PILOT FILE</h2><p id="facts"></p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+// the key stays in the URL fragment so "Add to Home Screen" keeps it; fragments are never sent to the server
+const key = location.hash.slice(1) || localStorage.getItem("key") || "";
+if (key) localStorage.setItem("key", key);
+let busy = false, shown = false, pending = false;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+// Markdown built from DOM nodes only, so nothing the model or a web page writes can become HTML
+function inline(parent, text) {
+  for (const part of text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/)) {
+    if (!part) continue;
+    if (part.startsWith("`") && part.length > 2) parent.append(el("code", "", part.slice(1, -1)));
+    else if (part.startsWith("**") && part.length > 4) parent.append(el("strong", "", part.slice(2, -2)));
+    else parent.append(part);
+  }
+}
+function markdown(box, source) {
+  box.replaceChildren();
+  let list = null, code = null;
+  for (const line of source.split("\n")) {
+    if (line.trimStart().startsWith("```")) {
+      if (code) code = null; else { code = el("pre", "", ""); box.append(code); list = null; }
+      continue;
+    }
+    if (code) { code.textContent += line + "\n"; continue; }
+    const item = line.match(/^\s*(?:([-*•])|\d+\.)\s+(.*)/), head = line.match(/^(#{1,4})\s+(.*)/);
+    if (item) {
+      const tag = item[1] ? "UL" : "OL";
+      if (!list || list.tagName !== tag) { list = el(tag.toLowerCase()); box.append(list); }
+      const li = el("li");
+      inline(li, item[2]);
+      list.append(li);
+      continue;
+    }
+    list = null;
+    const row = el(head ? (head[1].length < 3 ? "h3" : "h4") : "div");
+    inline(row, head ? head[2] : line || "\u00a0");
+    box.append(row);
+  }
+}
+function say(box, piece) {  // append streamed text to an assistant bubble
+  box.raw = (box.raw || "") + piece;
+  markdown(box.body, box.raw);
+  $("#log").scrollTop = $("#log").scrollHeight;
+}
+function bubble(cls, text) {
+  const e = el("div", cls === "note" ? "note" : "msg " + cls, cls === "assistant" ? "" : text);
+  if (cls === "assistant") {
+    e.style.whiteSpace = "normal";
+    e.body = el("div");
+    e.body.style.whiteSpace = "pre-wrap";
+    e.append(e.body);
+    if (navigator.clipboard) {
+      const copy = el("button", "copy", "Copy");
+      copy.type = "button";
+      copy.onclick = () => navigator.clipboard.writeText(e.raw || "").then(() => copy.textContent = "Copied");
+      e.append(copy);
+    }
+    e.raw = text;
+    markdown(e.body, text);
+  }
+  $("#log").append(e);
+  $("#log").scrollTop = $("#log").scrollHeight;
+  return e;
+}
+function approval({id, reason, code}) {  // textContent only: what you read is exactly what runs
+  const card = el("div", "approval"), buttons = el("div");
+  card.append(el("strong", "", reason), el("pre", "", code), buttons);
+  for (const [label, ok] of [["Allow", true], ["Deny", false]]) {
+    const b = el("button", ok ? "primary" : "", label);
+    b.type = "button";
+    b.onclick = () => api("/api/approve", {id, ok}).then(r => buttons.textContent = !r.ok ? "expired" : ok ? "allowed" : "denied");
+    buttons.append(b);
+  }
+  $("#log").append(card);
+  $("#log").scrollTop = $("#log").scrollHeight;
+}
+function download(name) {
+  if (name.startsWith("documents/") && name.endsWith(".svg")) api("/api/file", {name}).then(r => r.text()).then(svg => {
+    const img = el("img");  // an <img> never runs scripts
+    img.src = URL.createObjectURL(new Blob([svg], {type: "image/svg+xml"}));
+    img.alt = "chart " + name.split("/").pop();
+    img.style.cssText = "width:100%;flex:none";
+    $("#log").append(img);
+    img.onload = () => $("#log").scrollTop = $("#log").scrollHeight;
+  });
+  const b = el("button", "primary", "⬇ " + name.split("/").pop());
+  b.type = "button";
+  b.style.cssText = "align-self:flex-start;flex:none";
+  b.onclick = async () => {
+    const r = await api("/api/file", {name});
+    if (!r.ok) return bubble("note", "that file is gone");
+    const a = el("a");
+    a.href = URL.createObjectURL(await r.blob());
+    a.download = name.split("/").pop();
+    a.click();
+  };
+  $("#log").append(b);
+  $("#log").scrollTop = $("#log").scrollHeight;
+}
+const VOTE = {wait: "待機", thinking: "審議中", approve: "承認", reject: "否定", abstain: "保留"};
+function magi(unit, state) {
+  const d = document.querySelector(`[data-unit="${unit}"]`);
+  d.className = state;
+  d.lastElementChild.textContent = VOTE[state];
+  d.setAttribute("aria-label", unit + ": " + (state === "wait" ? "standby" : state));
+}
+function api(path, body) {
+  return fetch(path, {method: body ? "POST" : "GET", headers: {"X-Key": key, "Content-Type": "application/json"},
+                      body: body && JSON.stringify(body)});
+}
+function render(s) {
+  $("#tasks").textContent = s.needs ? `Tasks (${s.needs})` : "Tasks";
+  $("#status").textContent = (s.model === "ready" ? "● online" : "○ standby") + " · " + s.free + "% free";
+  $("#persona").textContent = s.personality;
+  $("#facts").textContent = s.facts || "Nothing yet.";
+  const list = $("#list");
+  list.replaceChildren();
+  if (!s.reminders.length) list.append(el("li", "empty", "No pending operations."));
+  for (const r of s.reminders) {
+    const late = r.due <= s.now, row = el("li", late ? "late" : "");
+    const done = el("button", "", "✓"), del = el("button", "del", "✕"), what = el("div", "what", r.text);
+    done.setAttribute("aria-label", "Done: " + r.text);
+    del.setAttribute("aria-label", "Delete: " + r.text);
+    const when = new Date(r.due.replace(" ", "T"));
+    what.append(el("small", "", (late ? "Emergency · " : "") +
+      when.toLocaleString([], {weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}) +
+      (r.repeat ? " · " + r.repeat : "")));
+    done.onclick = () => change("/api/done", {id: r.id});
+    del.onclick = () => confirm("Delete “" + r.text + "”?") && change("/api/delete", {id: r.id});
+    row.append(done, what, del);
+    list.append(row);
+  }
+  const saved = $("#chats ul");
+  saved.replaceChildren();
+  for (const c of s.chats) {
+    const row = el("li", c.id === s.chat ? "late" : ""), open = el("button", "open", c.title), del = el("button", "del", "✕");
+    open.type = del.type = "button";
+    del.setAttribute("aria-label", "Delete chat: " + c.title);
+    open.onclick = () => switchChat("/api/chats/open", {id: c.id});
+    del.onclick = () => confirm("Delete this chat?") && switchChat("/api/chats/delete", {id: c.id}, true);
+    row.append(open, del);
+    saved.append(row);
+  }
+  const unfinished = s.history.at(-1)?.content === "(still working…)";  // a page opened while a reply was running
+  if (!busy && pending && !unfinished) { $("#log").replaceChildren(); shown = false; }
+  if (!shown) {
+    shown = true;
+    pending = unfinished;
+    for (const m of s.history) bubble(m.role, m.content);
+    if (!s.history.length) bubble("note", "MAGI system ready. Awaiting orders.");
+  }
+}
+async function refresh() {
+  if (document.hidden) return;
+  try {
+    const r = await api("/api/state");
+    if (r.ok) render(await r.json());
+    else $("#status").textContent = "Wrong key: open the link printed by local-agent ui";
+  } catch { $("#status").textContent = "Mac not reachable"; }
+}
+async function switchChat(path, body, keepOpen) {
+  if (busy) return;
+  const r = await api(path, body), data = await r.json();
+  if (!r.ok) return alert(data.error);
+  $("#log").replaceChildren();
+  shown = false;
+  render(data);
+  if (!keepOpen) $("#chats").close();
+}
+async function change(path, body) {
+  const r = await api(path, body), data = await r.json();
+  if (!r.ok) { alert(data.error); return false; }
+  render(data);
+  return true;
+}
+$("#add").onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target;
+  if (await change("/api/remind", {text: f.text.value, when: f.when.value, repeat: f.repeat.value})) f.reset();
+};
+$("#say").onsubmit = async e => {
+  e.preventDefault();
+  const input = e.target.text, picked = $("#file").files[0];
+  const text = input.value.trim() || (picked ? "What is this?" : "");
+  if (busy) return;
+  const folder = $("#where").hidden ? "" : $("#folder").value.trim();
+  if (!text) return;
+  if (!$("#where").hidden && !folder) return $("#folder").focus();
+  setBusy(true);
+  input.value = "";
+  if (/^\s*(\/magi|magi:)/i.test(text)) for (const u of ["MELCHIOR-1", "BALTHASAR-2", "CASPER-3"]) magi(u, "wait");
+  bubble("user", picked ? text + "\n📎 " + picked.name : text);
+  let reply = null, plan = null;
+  const wait = bubble("note", "analysing…");
+  try {
+    let file;
+    if (picked) {
+      wait.textContent = "uploading…";
+      const up = await fetch("/api/upload", {method: "POST", headers: {"X-Key": key, "X-Name": encodeURIComponent(picked.name)}, body: picked});
+      const saved = await up.json();
+      if (!up.ok) throw new Error(saved.error);
+      file = saved.file;
+      $("#file").value = "";
+      $("#attach").textContent = "＋";
+    }
+    const r = await api("/api/chat", {text, file, folder}), reader = r.body.getReader(), dec = new TextDecoder();
+    if (!r.ok) throw new Error("request refused");
+    let buf = "";
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, {stream: true});
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const ev = JSON.parse(buf.slice(0, i));
+        buf = buf.slice(i + 1);
+        if (ev.status) wait.textContent = ev.status;
+        if (ev.approve) approval(ev.approve);
+        if (ev.file) download(ev.file);
+        if (ev.magi) magi(ev.magi.unit, ev.magi.state);
+        if (ev.tool) { bubble("note", ev.tool); reply = null; }
+        if (ev.plan) { plan = plan || $("#log").appendChild(el("div", "plan")); plan.textContent = ev.plan; }
+        if (ev.token) { wait.remove(); reply = reply || bubble("assistant", ""); say(reply, ev.token); }
+        if (ev.error) bubble("note", ev.error);
+        if (ev.done || ev.error) { wait.remove(); setBusy(false); refresh(); }
+      }
+    }
+  } catch (err) { bubble("note", "Lost the connection: " + err.message); }
+  wait.remove();
+  setBusy(false);
+  refresh();
+};
+function setBusy(on) {
+  busy = on;
+  $("#go").textContent = on ? "Stop" : "Launch";
+}
+$("#go").onclick = e => {
+  if (!busy) return;
+  e.preventDefault();
+  api("/api/stop", {});
+};
+// Enter sends, Shift+Enter makes a new line
+$("#say").elements.text.onkeydown = e => {
+  if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+  e.preventDefault();
+  if (!busy) $("#say").requestSubmit();
+};
+$("#cowork").onclick = () => {
+  const on = $("#where").hidden;
+  $("#where").hidden = !on;
+  $("#cowork").classList.toggle("primary", on);
+  $("#cowork").setAttribute("aria-pressed", on);
+  if (on) $("#folder").focus();
+};
+$("#new").onclick = () => switchChat("/api/chats/new", {});
+$("#history").onclick = () => $("#chats").showModal();
+$("#council").onclick = () => {
+  const input = $("#say").text;
+  if (!input.value.trim()) { input.value = "/magi "; input.focus(); return; }
+  if (!/^\s*(\/magi|magi:)/i.test(input.value)) input.value = "/magi " + input.value;
+  $("#say").requestSubmit();
+};
+$("#attach").onclick = () => $("#file").click();
+$("#file").onchange = () => {
+  const f = $("#file").files[0];
+  $("#attach").textContent = f ? "📎" : "＋";
+  if (f) bubble("note", "attached " + f.name);
+};
+// a pasted picture or file becomes the attachment; pasted text is left alone
+document.addEventListener("paste", e => {
+  if (!e.clipboardData.files.length) return;
+  e.preventDefault();
+  const one = new DataTransfer();
+  one.items.add(e.clipboardData.files[0]);
+  $("#file").files = one.files;
+  $("#file").onchange();
+});
+$("#who").onclick = () => $("#about").showModal();
+document.addEventListener("visibilitychange", refresh);
+setInterval(refresh, 15000);
+refresh();
+</script>
+</body>
+</html>

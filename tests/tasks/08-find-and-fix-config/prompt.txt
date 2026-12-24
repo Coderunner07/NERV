@@ -1,0 +1,1 @@
+Requests in this project time out after 3 seconds but the timeout should be 30 seconds. Find where it is set and fix it. Change nothing else.
